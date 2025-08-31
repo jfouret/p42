@@ -161,10 +161,10 @@ def _generate_markdown_report(output_file, slides_data, step1_results, step2_res
             num = slide["slide_number"]
             f.write(f"## Slide {num}\n\n")
             f.write(f"**Slide Image:**\n\n![Slide {num}]({slide['png_path']})\n\n")
-            f.write(f"**User Transcription (Duration: {slide['duration']}s):**\n\n```\n{slide['transcript']}\n```\n\n")
+            f.write(f"**User Transcription (Duration: {slide['duration']}s):**\n\n> {slide['transcript']}\n\n")
             f.write(f"**AI Slide Description:**\n\n{step1_results.get(num, 'N/A')}\n\n")
             f.write(f"**AI Evaluation:**\n\n{step2_results.get(num, 'N/A')}\n\n")
-            f.write("---\n\n")
+            f.write("\n\n")
         
         f.write("## Overall Assessment\n\n")
         f.write(overall_assessment)
