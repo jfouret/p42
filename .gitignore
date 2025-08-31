@@ -8,9 +8,9 @@ wheels/
 
 # Virtual environments
 .venv
-
 /.env
 
 # tests
 /output
 /presentation.mkv
+/system_prompt.txt

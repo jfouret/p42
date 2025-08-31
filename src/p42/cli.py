@@ -3,6 +3,7 @@ import os
 from dotenv import load_dotenv
 from .parser import extract_slides, mkv_to_mp3
 from .transcriber import transcribe_dir
+from .evaluator import evaluate_presentation
 
 @click.group()
 def main():
@@ -36,6 +37,24 @@ def transcribe(output_dir):
     click.echo(f"Starting transcription for all MP3 files in {output_dir}...")
     transcribe_dir(output_dir)
     click.echo("Transcription process completed.")
+
+@main.command()
+@click.option('-d', '--output-dir', default='output', help='The directory containing the presentation assets.')
+@click.option('-m', '--model', default='google/gemini-2.5-pro', help='The OpenRouter model to use for evaluation.')
+@click.option('--system-prompt-path', type=click.Path(exists=True), default=None, help='Path to an alternative system prompt file.')
+@click.option('--step1-max-tokens', default=2000, help='Max tokens for slide description (Step 1).')
+@click.option('--step2-max-tokens', default=5000, help='Max tokens for per-slide evaluation (Step 2).')
+@click.option('--step3-max-tokens', default=20000, help='Max tokens for final assessment (Step 3).')
+def eval(output_dir, model, system_prompt_path, step1_max_tokens, step2_max_tokens, step3_max_tokens):
+    """Evaluates the presentation slides and transcripts."""
+    evaluate_presentation(
+        output_dir=output_dir,
+        model=model,
+        system_prompt_path=system_prompt_path,
+        step1_max_tokens=step1_max_tokens,
+        step2_max_tokens=step2_max_tokens,
+        step3_max_tokens=step3_max_tokens,
+    )
 
 if __name__ == '__main__':
     main()
