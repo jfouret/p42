@@ -1,6 +1,7 @@
 import cv2
 import numpy as np
 from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
 from moviepy import VideoFileClip, AudioFileClip, concatenate_audioclips
 from pathlib import Path
 import os
@@ -52,7 +53,7 @@ def get_slide_change_frames(clusters, fps):
     
     return slide_changes
 
-def extract_slides(input_video_path, num_slides, audio_offset, output_dir):
+def extract_slides(input_video_path, num_slides, min_clusters, max_clusters, frame_subsample, audio_offset, output_dir):
     """Analyzes a video presentation, extracts slides as PNGs and audio as MP3s."""
     
     output_path = Path(output_dir)
@@ -63,18 +64,22 @@ def extract_slides(input_video_path, num_slides, audio_offset, output_dir):
     video = cv2.VideoCapture(input_video_path)
     fps = video.get(cv2.CAP_PROP_FPS)
     total_frames = int(video.get(cv2.CAP_PROP_FRAME_COUNT))
-    
-    frame_indices = np.linspace(0, total_frames - 1, num=min(total_frames, 1000), dtype=int)
+
+    if frame_subsample > 0:
+        num_samples = min(total_frames, frame_subsample)
+        frame_indices = np.linspace(0, total_frames - 1, num=num_samples, dtype=int)
+    else:
+        frame_indices = np.arange(total_frames, dtype=int)
+
     
     frames_features = []
     sampled_frames = []
-    
     click.echo("Sampling and processing frames...")
     for frame_index in tqdm(frame_indices):
         video.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
         ret, frame = video.read()
         if ret:
-            frames_features.append(get_frame_features(frame))
+            frames_features.append(get_frame_features(frame, size=(128, 72)))
             sampled_frames.append((frame_index, frame))
 
     video.release()
@@ -82,6 +87,25 @@ def extract_slides(input_video_path, num_slides, audio_offset, output_dir):
     if not frames_features:
         click.echo("Could not read any frames from the video.", err=True)
         return
+
+    if num_slides == 0:
+        click.echo("Auto-detecting optimal number of slides...")
+        best_score = -1
+        best_k = -1
+        
+        k_range = range(min_clusters, max_clusters + 1)
+        for k in tqdm(k_range):
+            if k >= len(frames_features):
+                break
+            kmeans = KMeans(n_clusters=k, random_state=42, n_init=10)
+            kmeans.fit(frames_features)
+            score = silhouette_score(frames_features, kmeans.labels_)
+            if score > best_score:
+                best_score = score
+                best_k = k
+        
+        num_slides = best_k
+        click.echo(f"Optimal number of slides found: {num_slides}")
 
     click.echo(f"Clustering {len(frames_features)} frames into {num_slides} slides...")
     kmeans = KMeans(n_clusters=num_slides, random_state=42, n_init=10)
@@ -120,3 +144,18 @@ def extract_slides(input_video_path, num_slides, audio_offset, output_dir):
 
     full_video_clip.close()
     click.echo("Processing complete.")
+
+def mkv_to_mp3(input_video_path, output_dir):
+    """Extracts the full audio from a video file and saves it as an MP3."""
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
+    
+    audio_output_path = output_path / "full_audio.mp3"
+
+    click.echo(f"Extracting audio from {input_video_path} to {audio_output_path}...")
+    
+    with VideoFileClip(input_video_path) as video_clip:
+        audio_clip = video_clip.audio
+        audio_clip.write_audiofile(audio_output_path, codec='mp3', logger=None)
+        
+    click.echo("Audio extraction complete.")

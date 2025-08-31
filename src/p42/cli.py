@@ -1,19 +1,41 @@
 import click
-from .parser import extract_slides
+import os
+from dotenv import load_dotenv
+from .parser import extract_slides, mkv_to_mp3
+from .transcriber import transcribe_dir
 
 @click.group()
 def main():
     """A command-line tool to analyze video presentations."""
-    pass
+    load_dotenv()
 
 @main.command()
 @click.argument('input_video_path', type=click.Path(exists=True))
-@click.option('-n', '--num-slides', default=10, help='The number of slides to identify.')
+@click.option('-n', '--num-slides', default=0, help='The number of slides to identify. Set to 0 for auto-detection.')
+@click.option('--min-clusters', default=8, help='Minimum number of clusters to test for auto-detection.')
+@click.option('--max-clusters', default=20, help='Maximum number of clusters to test for auto-detection.')
+@click.option('--frame-subsample', default=1000, help='Number of frames to subsample for clustering. 0 for no subsampling.')
 @click.option('-o', '--audio-offset', default=1.0, help='Time in seconds to add before and after each audio segment.')
 @click.option('-d', '--output-dir', default='output', help='The directory to save the output files.')
-def parse(input_video_path, num_slides, audio_offset, output_dir):
+def parse(input_video_path, num_slides, min_clusters, max_clusters, frame_subsample, audio_offset, output_dir):
     """Analyzes a video presentation, extracts slides as PNGs and audio as MP3s."""
-    extract_slides(input_video_path, num_slides, audio_offset, output_dir)
+    extract_slides(input_video_path, num_slides, min_clusters, max_clusters, frame_subsample, audio_offset, output_dir)
+
+@main.command()
+@click.argument('input_video_path', type=click.Path(exists=True))
+@click.option('-d', '--output-dir', default='output', help='The directory to save the output MP3 file.')
+def mkv2mp3(input_video_path, output_dir):
+    """Extracts the full audio from a video and saves it as an MP3."""
+    mkv_to_mp3(input_video_path, output_dir)
+
+
+@main.command()
+@click.option('-d', '--output-dir', default='output', help='The directory to save the output TXT files.')
+def transcribe(output_dir):
+    """Transcribes all MP3 files in a directory."""
+    click.echo(f"Starting transcription for all MP3 files in {output_dir}...")
+    transcribe_dir(output_dir)
+    click.echo("Transcription process completed.")
 
 if __name__ == '__main__':
     main()
