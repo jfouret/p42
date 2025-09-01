@@ -10,8 +10,17 @@ import tempfile
 from tqdm import tqdm
 import click
 
-def get_frame_features(frame, size=(128, 72)):
-    resized_frame = cv2.resize(frame, size)
+def get_frame_features(frame, size=(128, 72), crop=(0.0, 0.0, 0.0, 0.0)):
+    h, w, _ = frame.shape
+    top, right, bottom, left = crop
+    crop_top = int(h * top)
+    crop_bottom = int(h * (1 - bottom))
+    crop_left = int(w * left)
+    crop_right = int(w * (1 - right))
+    
+    cropped_frame = frame[crop_top:crop_bottom, crop_left:crop_right]
+    
+    resized_frame = cv2.resize(cropped_frame, size)
     gray_frame = cv2.cvtColor(resized_frame, cv2.COLOR_BGR2GRAY)
     return gray_frame.flatten()
 
@@ -53,7 +62,7 @@ def get_slide_change_frames(clusters, fps):
     
     return slide_changes
 
-def extract_slides(input_video_path, num_slides, min_clusters, max_clusters, frame_subsample, audio_offset, output_dir):
+def extract_slides(input_video_path, num_slides, min_clusters, max_clusters, frame_subsample, audio_offset, output_dir, cut=(0,0), crop=(0.0, 0.0, 0.0, 0.0)):
     """Analyzes a video presentation, extracts slides as PNGs and audio as MP3s."""
     
     output_path = Path(output_dir)
@@ -63,13 +72,26 @@ def extract_slides(input_video_path, num_slides, min_clusters, max_clusters, fra
     
     video = cv2.VideoCapture(input_video_path)
     fps = video.get(cv2.CAP_PROP_FPS)
-    total_frames = int(video.get(cv2.CAP_PROP_FRAME_COUNT))
+    total_frames_original = int(video.get(cv2.CAP_PROP_FRAME_COUNT))
+    duration_original = total_frames_original / fps
+
+    start_cut, end_cut = cut
+    start_time = float(start_cut)
+    end_time = duration_original - float(end_cut)
+
+    if start_time >= end_time:
+        click.echo("Error: Cut times result in a negative or zero-length video.", err=True)
+        return
+
+    start_frame = int(start_time * fps)
+    end_frame = int(end_time * fps)
+    total_frames = end_frame - start_frame
 
     if frame_subsample > 0:
         num_samples = min(total_frames, frame_subsample)
-        frame_indices = np.linspace(0, total_frames - 1, num=num_samples, dtype=int)
+        frame_indices = np.linspace(start_frame, end_frame - 1, num=num_samples, dtype=int)
     else:
-        frame_indices = np.arange(total_frames, dtype=int)
+        frame_indices = np.arange(start_frame, end_frame, dtype=int)
 
     
     frames_features = []
@@ -79,7 +101,7 @@ def extract_slides(input_video_path, num_slides, min_clusters, max_clusters, fra
         video.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
         ret, frame = video.read()
         if ret:
-            frames_features.append(get_frame_features(frame, size=(128, 72)))
+            frames_features.append(get_frame_features(frame, size=(128, 72), crop=crop))
             sampled_frames.append((frame_index, frame))
 
     video.release()
@@ -111,6 +133,12 @@ def extract_slides(input_video_path, num_slides, min_clusters, max_clusters, fra
     kmeans = KMeans(n_clusters=num_slides, random_state=42, n_init=10)
     kmeans.fit(frames_features)
     
+    # Save labels to log file
+    labels_path = output_path / "labels.log"
+    with open(labels_path, "w") as f:
+        for label in kmeans.labels_:
+            f.write(f"{label}\n")
+    
     frame_to_cluster = list(zip(frame_indices, kmeans.labels_))
     
     slide_segments = get_slide_change_frames(frame_to_cluster, fps)
@@ -138,6 +166,7 @@ def extract_slides(input_video_path, num_slides, min_clusters, max_clusters, fra
         if start_audio < end_audio:
             audio_clip = full_video_clip.audio.subclipped(start_audio, end_audio)
             audio_output_path = output_path / f"slide_{slide_num:03d}.mp3"
+            click.echo(f"Creating audio file: {audio_output_path} (Duration: {audio_clip.duration:.2f}s)")
             # Use a temporary file to avoid issues with some formats
             audio_clip.write_audiofile(audio_output_path, codec='mp3', logger=None)
 
@@ -145,7 +174,7 @@ def extract_slides(input_video_path, num_slides, min_clusters, max_clusters, fra
     full_video_clip.close()
     click.echo("Processing complete.")
 
-def mkv_to_mp3(input_video_path, output_dir):
+def mkv_to_mp3(input_video_path, output_dir, cut=(0, 0)):
     """Extracts the full audio from a video file and saves it as an MP3."""
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
@@ -155,7 +184,17 @@ def mkv_to_mp3(input_video_path, output_dir):
     click.echo(f"Extracting audio from {input_video_path} to {audio_output_path}...")
     
     with VideoFileClip(input_video_path) as video_clip:
-        audio_clip = video_clip.audio
+        start_cut, end_cut = cut
+        duration = video_clip.duration
+        start_time = float(start_cut)
+        end_time = duration - float(end_cut)
+
+        if start_time >= end_time:
+            click.echo("Error: Cut times result in a negative or zero-length audio clip.", err=True)
+            return
+
+        final_clip = video_clip.subclipped(start_time, end_time)
+        audio_clip = final_clip.audio
         audio_clip.write_audiofile(audio_output_path, codec='mp3', logger=None)
         
     click.echo("Audio extraction complete.")

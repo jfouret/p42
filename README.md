@@ -86,7 +86,7 @@ p42 eval [OPTIONS]
 
 **Example:**
 ```bash
-p42 eval -d my_output -o my_report.md --model="anthropic/claude-3-haiku"
+p42 eval -d my_output
 ```
 
 This will analyze the content in `my_output` and generate a report named `my_report.md` using the Claude 3 Haiku model.

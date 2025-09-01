@@ -18,16 +18,19 @@ def main():
 @click.option('--frame-subsample', default=1000, help='Number of frames to subsample for clustering. 0 for no subsampling.')
 @click.option('-o', '--audio-offset', default=1.0, help='Time in seconds to add before and after each audio segment.')
 @click.option('-d', '--output-dir', default='output', help='The directory to save the output files.')
-def parse(input_video_path, num_slides, min_clusters, max_clusters, frame_subsample, audio_offset, output_dir):
+@click.option('--cut', nargs=2, type=int, default=(2, 0), help='Time in seconds to cut from the beginning and end of the video (e.g., --cut 5 10).')
+@click.option('--crop', nargs=4, type=float, default=(0.0, 0.0, 0.0, 0.0), help='Proportional crop from top, right, bottom, left (e.g., --crop 0.2 0.0 0.0 0.0).')
+def parse(input_video_path, num_slides, min_clusters, max_clusters, frame_subsample, audio_offset, output_dir, cut, crop):
     """Analyzes a video presentation, extracts slides as PNGs and audio as MP3s."""
-    extract_slides(input_video_path, num_slides, min_clusters, max_clusters, frame_subsample, audio_offset, output_dir)
+    extract_slides(input_video_path, num_slides, min_clusters, max_clusters, frame_subsample, audio_offset, output_dir, cut, crop)
 
 @main.command()
 @click.argument('input_video_path', type=click.Path(exists=True))
 @click.option('-d', '--output-dir', default='output', help='The directory to save the output MP3 file.')
-def mkv2mp3(input_video_path, output_dir):
+@click.option('--cut', nargs=2, type=int, default=(2, 0), help='Time in seconds to cut from the beginning and end of the video (e.g., --cut 5 10).')
+def mkv2mp3(input_video_path, output_dir, cut):
     """Extracts the full audio from a video and saves it as an MP3."""
-    mkv_to_mp3(input_video_path, output_dir)
+    mkv_to_mp3(input_video_path, output_dir, cut)
 
 
 @main.command()
